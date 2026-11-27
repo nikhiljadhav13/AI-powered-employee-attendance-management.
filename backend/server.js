@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { createServer } from "http";
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import User from "./models/User.js";
 import Message from "./models/Message.js";
 
@@ -80,6 +81,9 @@ io.use(async (socket, next) => {
 
 io.on("connection", (socket) => {
 
+  // Join a personal room for private messaging
+socket.join(`user_${socket.user._id}`);
+
 socket.on("sendMessage", async (data, callback) => {
   try {
     const messageText = data?.message?.trim();
@@ -118,6 +122,104 @@ socket.on("sendMessage", async (data, callback) => {
   }
 });
 
+socket.on("sendPrivateMessage", async (data, callback) => {
+    try {
+        const receiverId = data?.receiverId;
+        const message = data?.message;
+
+        const messageText =
+            typeof message === "string" ? message.trim() : "";
+
+        if (!["admin", "employee"].includes(socket.user.role)) {
+            if (typeof callback === "function") {
+                callback({
+                    success: false,
+                    message: "Access denied"
+                });
+            }
+            return;
+        }
+
+        if (
+            typeof receiverId !== "string" ||
+            !mongoose.Types.ObjectId.isValid(receiverId) ||
+            !messageText ||
+            messageText.length > 1000
+        ) {
+            if (typeof callback === "function") {
+                callback({
+                    success: false,
+                    message: "Invalid receiver or message"
+                });
+            }
+            return;
+        }
+
+        if (String(socket.user._id) === receiverId) {
+            if (typeof callback === "function") {
+                callback({
+                    success: false,
+                    message: "You cannot send a private message to yourself"
+                });
+            }
+            return;
+        }
+
+        const receiver = await User.findOne({
+            _id: receiverId,
+            role: socket.user.role === "admin" ? "employee" : "admin"
+        });
+
+        if (!receiver) {
+            if (typeof callback === "function") {
+                callback({
+                    success: false,
+                    message: "Receiver not found or not authorized"
+                });
+            }
+            return;
+        }
+
+        const conversationId = [
+            String(socket.user._id),
+            String(receiver._id)
+        ].sort().join("_");
+
+        const newMessage = await Message.create({
+            sender: socket.user._id,
+            receiver: receiver._id,
+            message: messageText,
+            chatType: "private",
+            conversationId
+        });
+
+        const savedMessage = await Message.findById(newMessage._id)
+            .populate("sender", "name email role")
+            .populate("receiver", "name email role");
+
+        io.to(`user_${socket.user._id}`).emit(
+            "receivePrivateMessage",
+            savedMessage
+        );
+        io.to(`user_${receiver._id}`).emit(
+            "receivePrivateMessage",
+            savedMessage
+        );
+
+        if (typeof callback === "function") {
+            callback({ success: true });
+        }
+    } catch (error) {
+        console.error("Private message error:", error);
+
+        if (typeof callback === "function") {
+            callback({
+                success: false,
+                message: "Failed to send private message"
+            });
+        }
+    }
+});
   console.log("User connected:", socket.user.name , socket.user.role);
 
   socket.on("disconnect", () => {

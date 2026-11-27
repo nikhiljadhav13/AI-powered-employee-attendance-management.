@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import API from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 import CompanyChat from '../components/CompanyChat';
+import PrivateChat from '../components/PrivateChat';
 import { ChatNotificationsContext } from '../context/ChatNotificationsContext';
 
 const getCurrentMonth = () => {
@@ -356,6 +357,8 @@ function AdminDashboard() {
         ? 'employees'
         : location.pathname.endsWith('/attendance')
             ? 'attendance'
+            : location.pathname.endsWith('/private-messages')
+                ? 'private-messages'
             : location.pathname.endsWith('/chat')
                 ? 'chat'
                 : 'overview';
@@ -364,7 +367,7 @@ function AdminDashboard() {
         const controller = new AbortController();
 
         const loadAttendance = async () => {
-            if (activeSection === 'chat') return;
+            if (activeSection === 'chat' || activeSection === 'private-messages') return;
 
             setAttendanceLoading(true);
             setAttendanceError('');
@@ -597,6 +600,13 @@ function AdminDashboard() {
                             <span className="chat-unread-error" role="status" aria-label="Unread count unavailable" title={unreadError}>!</span>
                         )}
                     </Link>
+                    <Link className={activeSection === 'private-messages' ? 'active' : ''} to="/admin/private-messages">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.1A7.5 7.5 0 1 1 20 11.5Z" />
+                            <path d="M9 11h.01m3 0h.01m3 0h.01" />
+                        </svg>
+                        Personal Messages
+                    </Link>
                 </nav>
                 <div className="admin-sidebar-bottom">
                     <span className="admin-avatar">{initials}</span>
@@ -612,7 +622,7 @@ function AdminDashboard() {
                 <header className="admin-topbar">
                     <div>
                         <span className="admin-eyebrow">EMPLOYEE PUNCH SYSTEM</span>
-                        <h1>{activeSection === 'employees' ? 'Employee management' : activeSection === 'attendance' ? 'Monthly attendance' : activeSection === 'chat' ? 'Company Group' : 'Admin overview'}</h1>
+                        <h1>{activeSection === 'employees' ? 'Employee management' : activeSection === 'attendance' ? 'Monthly attendance' : activeSection === 'chat' ? 'Company Group' : activeSection === 'private-messages' ? 'Personal Messages' : 'Admin overview'}</h1>
                     </div>
                     <div className="admin-topbar-user">
                         <span className="admin-avatar">{initials}</span>
@@ -621,9 +631,16 @@ function AdminDashboard() {
                     </div>
                 </header>
 
-                <div className={`admin-content ${activeSection === 'chat' ? 'admin-content-chat' : ''}`}>
+                <div className={`admin-content ${activeSection === 'chat' || activeSection === 'private-messages' ? 'admin-content-chat' : ''}`}>
                     {activeSection === 'chat' ? (
                         <CompanyChat />
+                    ) : activeSection === 'private-messages' ? (
+                        <PrivateChat
+                            mode="admin"
+                            employees={employees}
+                            employeesLoading={employeeListLoading}
+                            employeesError={employeeListError}
+                        />
                     ) : activeSection === 'employees' && (
                         <section className="admin-page-section">
                             <div className="admin-page-heading">
@@ -730,7 +747,7 @@ function AdminDashboard() {
                         </section>
                     )}
 
-                    {activeSection !== 'employees' && activeSection !== 'chat' && (
+                    {activeSection !== 'employees' && activeSection !== 'chat' && activeSection !== 'private-messages' && (
                         <>
                             <section className="admin-welcome">
                                 <div>

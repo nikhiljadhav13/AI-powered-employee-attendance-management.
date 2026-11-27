@@ -6,6 +6,7 @@ import { AuthContext } from '../context/AuthContext';
 import getLocation from '../utils/getLocation';
 import Navbar from '../components/Navbar';
 import CompanyChat from '../components/CompanyChat';
+import PrivateChat from '../components/PrivateChat';
 import { ChatNotificationsContext } from '../context/ChatNotificationsContext';
 
 function LocationDetails({ location }) {
@@ -44,6 +45,9 @@ function Dashboard() {
     const location = useLocation();
     const navigate = useNavigate();
     const isChatPage = location.pathname === '/chat';
+    const isPersonalChatPage = location.pathname === '/personal-chat';
+    const isOverviewPage = location.pathname === '/dashboard';
+    const isMessagingPage = isChatPage || isPersonalChatPage;
     const [employee, setEmployee] = useState(null);
     const [isPunchedIn, setIsPunchedIn] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -72,8 +76,8 @@ function Dashboard() {
     };
 
     useEffect(() => {
-        if (!isChatPage) fetchDashboard();
-    }, [isChatPage]);
+        if (!isMessagingPage) fetchDashboard();
+    }, [isMessagingPage]);
 
     const handlePunch = async () => {
         try {
@@ -102,7 +106,7 @@ function Dashboard() {
         navigate('/login');
     };
 
-    if (loading && !isChatPage) {
+    if (loading && !isMessagingPage) {
         return (
             <main className="dashboard-loading">
                 <span className="loading-mark">
@@ -140,9 +144,9 @@ function Dashboard() {
                 <span className="sidebar-label">WORKSPACE</span>
                 <nav className="side-nav" aria-label="Main navigation">
                     <Link
-                        className={`side-nav-link ${!isChatPage ? 'active' : ''}`}
+                        className={`side-nav-link ${isOverviewPage ? 'active' : ''}`}
                         to="/dashboard"
-                        aria-current={!isChatPage ? 'page' : undefined}
+                        aria-current={isOverviewPage ? 'page' : undefined}
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -151,13 +155,6 @@ function Dashboard() {
                             <rect x="14" y="14" width="7" height="7" rx="1.5" />
                         </svg>
                         Overview
-                    </Link>
-                    <Link className="side-nav-link" to="/dashboard#attendance-history">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <circle cx="12" cy="12" r="9" />
-                            <path d="M12 7v5l3 2" />
-                        </svg>
-                        Attendance
                     </Link>
                     <Link
                         className={`side-nav-link ${isChatPage ? 'active' : ''}`}
@@ -177,6 +174,17 @@ function Dashboard() {
                             <span className="chat-unread-error" role="status" aria-label="Unread count unavailable" title={unreadError}>!</span>
                         )}
                     </Link>
+                    <Link
+                        className={`side-nav-link ${isPersonalChatPage ? 'active' : ''}`}
+                        to="/personal-chat"
+                        aria-current={isPersonalChatPage ? 'page' : undefined}
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.1A7.5 7.5 0 1 1 20 11.5Z" />
+                            <path d="M9 11h.01m3 0h.01m3 0h.01" />
+                        </svg>
+                        Personal Chat
+                    </Link>
                 </nav>
 
                 <div className="sidebar-bottom">
@@ -192,11 +200,11 @@ function Dashboard() {
                 <Navbar
                     employee={employee || authenticatedEmployee}
                     onLogout={handleLogout}
-                    title={isChatPage ? 'Company Group' : 'My dashboard'}
+                    title={isPersonalChatPage ? 'Personal Chat' : isChatPage ? 'Company Group' : 'My dashboard'}
                 />
 
-                <div className={`dashboard-content ${isChatPage ? 'dashboard-content-chat' : ''}`}>
-                    {isChatPage ? <CompanyChat /> : <>
+                <div className={`dashboard-content ${isMessagingPage ? 'dashboard-content-chat' : ''}`}>
+                    {isChatPage ? <CompanyChat /> : isPersonalChatPage ? <PrivateChat mode="employee" /> : <>
                     <section className="welcome-row">
                         <div>
                             <span className="eyebrow">{today.toUpperCase()}</span>

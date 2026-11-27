@@ -35,6 +35,14 @@ function App() {
                             }
                         />
                         <Route
+                            path="/personal-chat"
+                            element={
+                                <ProtectedRoute>
+                                    <Dashboard />
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
                             path="/admin/*"
                             element={
                                 <AdminRoute>
