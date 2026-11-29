@@ -163,6 +163,43 @@ test("Group history includes legacy group messages and filters out private messa
   });
 });
 
+test("Group and private messages allow attachment-only content but still require content", async () => {
+  const attachment = {
+    filename: "report.pdf",
+    originalName: "report.pdf",
+    mimetype: "application/pdf",
+    size: 100,
+    path: "/uploads/report.pdf"
+  };
+
+  const groupMessage = new Message({
+    sender: employeeId,
+    attachments: [attachment],
+    chatType: "group"
+  });
+  const privateMessage = new Message({
+    sender: adminId,
+    receiver: employeeId,
+    attachments: [attachment],
+    chatType: "private",
+    conversationId: `${adminId}_${employeeId}`
+  });
+  const emptyMessage = new Message({
+    sender: employeeId,
+    chatType: "group",
+    message: "",
+    attachments: []
+  });
+
+  assert.equal(groupMessage.message, "");
+  await groupMessage.validate();
+  await privateMessage.validate();
+  await assert.rejects(emptyMessage.validate(), (error) => {
+    assert.match(error.errors.message.message, /required/);
+    return true;
+  });
+});
+
 test("Legacy JWTs without a role resolve the role from the authenticated user record", async () => {
   const originalSecret = process.env.JWT_SECRET;
   const originalFindById = User.findById;

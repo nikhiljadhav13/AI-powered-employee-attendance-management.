@@ -342,10 +342,19 @@
     padding-top: 8px;
 }
 
-.private-chat-composer-footer > span {
+.private-chat-composer-tools {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+}
+
+.private-chat-composer-tools > span {
     color: #98a19a;
     font-size: 8px;
 }
+
+.private-chat-file-limit { white-space: nowrap; }
 
 .private-chat-composer-footer button {
     min-height: 34px;

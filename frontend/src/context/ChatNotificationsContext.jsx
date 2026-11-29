@@ -110,7 +110,11 @@ export function ChatNotificationsProvider({ children }) {
         setSocketState({ userKey, socket });
 
         const handleReceiveMessage = (message) => {
-            if (!message || typeof message.message !== 'string') return;
+            if (
+                !message ||
+                typeof message.message !== 'string' ||
+                (!message.message.trim() && !message.attachments?.length)
+            ) return;
 
             if (isChatOpenRef.current) {
                 setIncomingMessages((current) => [...current.slice(-499), message]);

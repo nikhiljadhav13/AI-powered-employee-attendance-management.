@@ -2,6 +2,12 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState }
 import API from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 import { ChatNotificationsContext } from '../context/ChatNotificationsContext';
+import {
+    attachmentAccept,
+    uploadAttachment,
+    validateFiles
+} from './attachmentUtils';
+import { AttachmentButton, MessageAttachments, SelectedAttachments } from './ChatAttachments';
 import './PrivateChat.css';
 
 const getId = (user) => {
@@ -11,7 +17,11 @@ const getId = (user) => {
 
 const getMessageKey = (message) =>
     message?._id ||
-    `${getId(message?.sender)}-${message?.createdAt || ''}-${message?.message || ''}`;
+    `${getId(message?.sender)}-${message?.createdAt || ''}-${message?.message || ''}-${message?.attachments?.map((file) => file.filename).join(',') || ''}`;
+
+const hasMessageContent = (message) =>
+    typeof message?.message === 'string' &&
+    (message.message.trim().length > 0 || message.attachments?.length > 0);
 
 const mergeMessages = (current, incoming) => {
     const messagesById = new Map(current.map((message) => [getMessageKey(message), message]));
@@ -19,7 +29,7 @@ const mergeMessages = (current, incoming) => {
     incoming.forEach((message) => {
         if (
             message?.chatType === 'private' &&
-            typeof message.message === 'string'
+            hasMessageContent(message)
         ) {
             messagesById.set(getMessageKey(message), message);
         }
@@ -55,6 +65,9 @@ function PrivateChat({
     const [historyError, setHistoryError] = useState('');
     const [sendError, setSendError] = useState('');
     const [sending, setSending] = useState(false);
+    const [selectedFiles, setSelectedFiles] = useState([]);
+    const [uploadProgress, setUploadProgress] = useState('');
+    const fileInputRef = useRef(null);
     const [connectionStatus, setConnectionStatus] = useState('connecting');
     const messageAreaRef = useRef(null);
     const shouldStickToLatestRef = useRef(true);
@@ -89,6 +102,8 @@ function PrivateChat({
             setHistoryError('');
             setSendError('');
             setDraft('');
+            setSelectedFiles([]);
+            setUploadProgress('');
 
             try {
                 const response = await API.get(`/chat/private/${employeeId}`, {
@@ -162,7 +177,7 @@ function PrivateChat({
         const handlePrivateMessage = (message) => {
             if (
                 message?.chatType !== 'private' ||
-                typeof message.message !== 'string' ||
+                !hasMessageContent(message) ||
                 !employeeId
             ) {
                 return;
@@ -200,10 +215,26 @@ function PrivateChat({
             messageArea.scrollHeight - messageArea.scrollTop - messageArea.clientHeight < 100;
     }, []);
 
-    const handleSend = (event) => {
+    const handleFileSelection = (event) => {
+        const { accepted, errors } = validateFiles(event.target.files);
+        if (accepted.length > 0) {
+            setSelectedFiles((current) => [
+                ...current,
+                ...accepted.map((file) => ({
+                    id: `${Date.now()}-${Math.random()}`,
+                    file,
+                    attachment: null
+                }))
+            ]);
+        }
+        setSendError(errors.join(' '));
+        event.target.value = '';
+    };
+
+    const handleSend = async (event) => {
         event.preventDefault();
         const message = draft.trim();
-        if (!message || sending) return;
+        if ((!message && selectedFiles.length === 0) || sending) return;
 
         if (message.length > 1000) {
             setSendError('Messages must be 1000 characters or fewer.');
@@ -222,28 +253,67 @@ function PrivateChat({
 
         setSending(true);
         setSendError('');
-        socket.timeout(10000).emit(
-            'sendPrivateMessage',
-            { receiverId, message },
-            (timeoutError, response) => {
-                setSending(false);
+        try {
+            const attachments = [];
+            const totalBytes = selectedFiles.reduce((total, item) => total + item.file.size, 0);
+            let completedBytes = 0;
 
-                if (timeoutError) {
-                    setSendError('Your message could not be confirmed. Please try again.');
-                    return;
-                }
-                if (response?.success !== true) {
-                    setSendError(
-                        (typeof response?.message === 'string' && response.message) ||
-                        'The server could not send your message.'
-                    );
-                    return;
+            for (let index = 0; index < selectedFiles.length; index += 1) {
+                const item = selectedFiles[index];
+                if (item.attachment) {
+                    attachments.push(item.attachment);
+                    completedBytes += item.file.size;
+                    continue;
                 }
 
-                setDraft('');
-                setSendError('');
+                setUploadProgress(`Uploading ${index + 1}/${selectedFiles.length} · 0%`);
+                const uploadedFile = await uploadAttachment(item.file, (percent) => {
+                    const overall = totalBytes
+                        ? Math.round(((completedBytes + item.file.size * percent / 100) / totalBytes) * 100)
+                        : 100;
+                    setUploadProgress(`Uploading ${index + 1}/${selectedFiles.length} · ${overall}%`);
+                });
+                attachments.push(uploadedFile);
+                completedBytes += item.file.size;
+                setSelectedFiles((current) =>
+                    current.map((entry) =>
+                        entry.id === item.id ? { ...entry, attachment: uploadedFile } : entry
+                    )
+                );
             }
-        );
+
+            setUploadProgress('Sending message…');
+            const { timeoutError, response } = await new Promise((resolve) => {
+                socket.timeout(10000).emit(
+                    'sendPrivateMessage',
+                    { receiverId, message, attachments },
+                    (timeoutError, response) => resolve({ timeoutError, response })
+                );
+            });
+
+            if (timeoutError) {
+                throw new Error('Your message could not be confirmed. Please try again.');
+            }
+            if (response?.success !== true) {
+                throw new Error(
+                    (typeof response?.message === 'string' && response.message) ||
+                    'The server could not send your message.'
+                );
+            }
+
+            setDraft('');
+            setSelectedFiles([]);
+            setSendError('');
+        } catch (error) {
+            setSendError(
+                error.response?.data?.message ||
+                error.message ||
+                'The message or attachment could not be sent.'
+            );
+        } finally {
+            setSending(false);
+            setUploadProgress('');
+        }
     };
 
     const activeContact = mode === 'admin' ? selectedEmployee : null;
@@ -288,6 +358,7 @@ function PrivateChat({
                                         key={id}
                                         type="button"
                                         onClick={() => setSelectedEmployee(record)}
+                                        disabled={sending}
                                         aria-current={id === employeeId ? 'true' : undefined}
                                     >
                                         {profileImage ? (
@@ -384,7 +455,8 @@ function PrivateChat({
                                             <strong>{message.sender?.name || (isMine ? currentUser?.name : contactName)}</strong>
                                             <span>{message.sender?.role === 'admin' ? 'Admin' : 'Employee'}</span>
                                         </div>
-                                        <p>{message.message}</p>
+                                        {message.message && <p>{message.message}</p>}
+                                        <MessageAttachments attachments={message.attachments} />
                                         <time dateTime={message.createdAt}>{timestamp}</time>
                                     </div>
                                 </article>
@@ -405,6 +477,16 @@ function PrivateChat({
 
                 <form className="private-chat-composer" onSubmit={handleSend}>
                     <label className="visually-hidden" htmlFor={`private-chat-message-${mode}`}>Write a private message</label>
+                    <input
+                        ref={fileInputRef}
+                        className="visually-hidden"
+                        type="file"
+                        accept={attachmentAccept}
+                        multiple
+                        onChange={handleFileSelection}
+                        disabled={sending}
+                        tabIndex={-1}
+                    />
                     <textarea
                         id={`private-chat-message-${mode}`}
                         value={draft}
@@ -423,12 +505,24 @@ function PrivateChat({
                         rows={2}
                         disabled={!employeeId || (mode === 'admin' && !activeContact) || sending}
                     />
+                    <SelectedAttachments
+                        items={selectedFiles}
+                        disabled={sending}
+                        onRemove={(id) => setSelectedFiles((current) => current.filter((item) => item.id !== id))}
+                    />
                     <div className="private-chat-composer-footer">
-                        <span>{draft.length}/1000</span>
+                        <div className="private-chat-composer-tools">
+                            <AttachmentButton
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={sending || !employeeId || (mode === 'admin' && !activeContact)}
+                            />
+                            <span>{uploadProgress || `${draft.length}/1000`}</span>
+                            <span className="private-chat-file-limit">Up to 100 MB per file</span>
+                        </div>
                         <button
                             type="submit"
                             disabled={
-                                !draft.trim() ||
+                                (!draft.trim() && selectedFiles.length === 0) ||
                                 sending ||
                                 !employeeId ||
                                 (mode === 'admin' && !activeContact) ||

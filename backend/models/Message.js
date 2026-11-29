@@ -10,10 +10,38 @@ const messageSchema = new mongoose.Schema(
 
     message: {
       type: String,
-      required: true,
+      required: function () {
+        return !this.attachments?.length;
+      },
+      default: "",
       trim: true,
       maxlength: 1000
     },
+
+    attachments: [
+    {
+        filename: {
+            type: String,
+            required: true
+        },
+        originalName: {
+            type: String,
+            required: true
+        },
+        mimetype: {
+            type: String,
+            required: true
+        },
+        size: {
+            type: Number,
+            required: true
+        },
+        path: {
+            type: String,
+            required: true
+        }
+    }
+],
 
     // Group message or private message
     chatType: {

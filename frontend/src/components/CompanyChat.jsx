@@ -2,17 +2,27 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState }
 import API from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 import { ChatNotificationsContext } from '../context/ChatNotificationsContext';
+import {
+    attachmentAccept,
+    uploadAttachment,
+    validateFiles
+} from './attachmentUtils';
+import { AttachmentButton, MessageAttachments, SelectedAttachments } from './ChatAttachments';
 import './CompanyChat.css';
 
 const getMessageKey = (message) =>
     message._id ||
-    `${message.sender?._id || 'unknown'}-${message.createdAt || ''}-${message.message || ''}`;
+    `${message.sender?._id || 'unknown'}-${message.createdAt || ''}-${message.message || ''}-${message.attachments?.map((file) => file.filename).join(',') || ''}`;
+
+const hasMessageContent = (message) =>
+    typeof message?.message === 'string' &&
+    (message.message.trim().length > 0 || message.attachments?.length > 0);
 
 const mergeMessages = (current, incoming) => {
     const messagesById = new Map(current.map((message) => [getMessageKey(message), message]));
 
     incoming.forEach((message) => {
-        if (message && typeof message.message === 'string') {
+        if (message && hasMessageContent(message)) {
             messagesById.set(getMessageKey(message), message);
         }
     });
@@ -55,6 +65,9 @@ function CompanyChat() {
     const [historyError, setHistoryError] = useState('');
     const [sendError, setSendError] = useState('');
     const [sending, setSending] = useState(false);
+    const [selectedFiles, setSelectedFiles] = useState([]);
+    const [uploadProgress, setUploadProgress] = useState('');
+    const fileInputRef = useRef(null);
     const socketRef = useRef(null);
     const messageAreaRef = useRef(null);
     const shouldStickToLatestRef = useRef(true);
@@ -146,11 +159,27 @@ function CompanyChat() {
             messageArea.scrollHeight - messageArea.scrollTop - messageArea.clientHeight < 100;
     }, []);
 
-    const handleSend = (event) => {
+    const handleFileSelection = (event) => {
+        const { accepted, errors } = validateFiles(event.target.files);
+        if (accepted.length > 0) {
+            setSelectedFiles((current) => [
+                ...current,
+                ...accepted.map((file) => ({
+                    id: `${Date.now()}-${Math.random()}`,
+                    file,
+                    attachment: null
+                }))
+            ]);
+        }
+        setSendError(errors.join(' '));
+        event.target.value = '';
+    };
+
+    const handleSend = async (event) => {
         event.preventDefault();
         const message = draft.trim();
 
-        if (!message || sending) return;
+        if ((!message && selectedFiles.length === 0) || sending) return;
         if (message.length > 1000) {
             setSendError('Messages must be 1000 characters or fewer.');
             return;
@@ -163,20 +192,53 @@ function CompanyChat() {
 
         setSending(true);
         setSendError('');
-        socket.timeout(10000).emit('sendMessage', { message }, (timeoutError, response) => {
-            setSending(false);
+        try {
+            const attachments = [];
+            const totalBytes = selectedFiles.reduce((total, item) => total + item.file.size, 0);
+            let completedBytes = 0;
+
+            for (let index = 0; index < selectedFiles.length; index += 1) {
+                const item = selectedFiles[index];
+                if (item.attachment) {
+                    attachments.push(item.attachment);
+                    completedBytes += item.file.size;
+                    continue;
+                }
+
+                setUploadProgress(`Uploading ${index + 1}/${selectedFiles.length} · 0%`);
+                const uploadedFile = await uploadAttachment(item.file, (percent) => {
+                    const overall = totalBytes
+                        ? Math.round(((completedBytes + item.file.size * percent / 100) / totalBytes) * 100)
+                        : 100;
+                    setUploadProgress(`Uploading ${index + 1}/${selectedFiles.length} · ${overall}%`);
+                });
+                attachments.push(uploadedFile);
+                completedBytes += item.file.size;
+                setSelectedFiles((current) =>
+                    current.map((entry) =>
+                        entry.id === item.id ? { ...entry, attachment: uploadedFile } : entry
+                    )
+                );
+            }
+
+            setUploadProgress('Sending message…');
+            const { timeoutError, response } = await new Promise((resolve) => {
+                socket.timeout(10000).emit(
+                    'sendMessage',
+                    { message, attachments },
+                    (timeoutError, response) => resolve({ timeoutError, response })
+                );
+            });
 
             if (timeoutError) {
-                setSendError('Your message could not be confirmed. Please try again.');
-                return;
+                throw new Error('Your message could not be confirmed. Please try again.');
             }
             if (response?.success === false || response?.error) {
-                setSendError(
+                throw new Error(
                     (typeof response.error === 'string' && response.error) ||
                     (typeof response.message === 'string' && response.message) ||
                     'The server could not send your message.'
                 );
-                return;
             }
 
             const savedMessage =
@@ -187,8 +249,18 @@ function CompanyChat() {
                 setMessages((current) => mergeMessages(current, [savedMessage]));
             }
             setDraft('');
+            setSelectedFiles([]);
             setSendError('');
-        });
+        } catch (error) {
+            setSendError(
+                error.response?.data?.message ||
+                error.message ||
+                'The message or attachment could not be sent.'
+            );
+        } finally {
+            setSending(false);
+            setUploadProgress('');
+        }
     };
 
     const displayedConnectionStatus = token ? connectionStatus : 'disconnected';
@@ -268,7 +340,8 @@ function CompanyChat() {
                                             <strong>{message.sender?.name || 'Unknown sender'}</strong>
                                             <span>{formatRole(message.sender?.role)}</span>
                                         </div>
-                                        <p>{message.message}</p>
+                                        {message.message && <p>{message.message}</p>}
+                                        <MessageAttachments attachments={message.attachments} />
                                         <time dateTime={message.createdAt}>
                                             {messageDate.toLocaleTimeString(undefined, {
                                                 hour: 'numeric',
@@ -296,6 +369,16 @@ function CompanyChat() {
 
             <form className="company-chat-composer" onSubmit={handleSend}>
                 <label className="visually-hidden" htmlFor="company-chat-message">Write a message</label>
+                <input
+                    ref={fileInputRef}
+                    className="visually-hidden"
+                    type="file"
+                    accept={attachmentAccept}
+                    multiple
+                    onChange={handleFileSelection}
+                    disabled={sending}
+                    tabIndex={-1}
+                />
                 <textarea
                     id="company-chat-message"
                     value={draft}
@@ -314,9 +397,21 @@ function CompanyChat() {
                     rows={2}
                     disabled={sending}
                 />
+                <SelectedAttachments
+                    items={selectedFiles}
+                    disabled={sending}
+                    onRemove={(id) => setSelectedFiles((current) => current.filter((item) => item.id !== id))}
+                />
                 <div className="chat-composer-footer">
-                    <span>{draft.length}/1000</span>
-                    <button type="submit" disabled={!draft.trim() || sending || displayedConnectionStatus !== 'connected'}>
+                    <div className="chat-composer-tools">
+                        <AttachmentButton
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={sending}
+                        />
+                        <span>{uploadProgress || `${draft.length}/1000`}</span>
+                        <span className="chat-composer-file-limit">Up to 100 MB per file</span>
+                    </div>
+                    <button type="submit" disabled={(!draft.trim() && selectedFiles.length === 0) || sending || displayedConnectionStatus !== 'connected'}>
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="m21 3-7.2 18-3.9-7.9L2 9.2 21 3Z" />
                             <path d="M21 3 9.9 13.1" />
