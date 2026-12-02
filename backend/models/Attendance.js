@@ -35,6 +35,11 @@ const attendanceSchema = new mongoose.Schema(
             default: 0
         },
 
+        activeSession: {
+            type: Boolean,
+            select: false
+        },
+
         status: {
             type: String,
             enum: ['Present', 'Completed'],
@@ -42,6 +47,15 @@ const attendanceSchema = new mongoose.Schema(
         }
     },
     { timestamps: true }
+);
+
+attendanceSchema.index(
+    { employee: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { activeSession: true },
+        name: 'one_active_attendance_per_employee'
+    }
 );
 
 const Attendance = mongoose.model('Attendance', attendanceSchema);

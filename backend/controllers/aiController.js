@@ -8,6 +8,63 @@ import {
   getTodayAttendanceSummary,
 } from "../services/attendanceService.js";
 
+const formatAttendanceDateTime = (value) => {
+  if (!value) return "—";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleString("en-US", {
+    timeZone: "Asia/Kolkata",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+};
+
+const formatAttendanceHours = (value) => {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) {
+    return "—";
+  }
+
+  return `${Number(value).toFixed(2)} hrs`;
+};
+
+const formatTableCell = (value) =>
+  String(value ?? "—").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+
+export const formatAttendanceHistoryMessage = (history) => {
+  const lines = [
+    "## My Attendance History",
+    "",
+  ];
+
+  if (history.length === 0) {
+    lines.push("No attendance records were found.", "", "**Total Records:** 0");
+    return lines.join("\n");
+  }
+
+  lines.push(
+    "| Punch In | Punch Out | Working Hours | Status |",
+    "| --- | --- | --- | --- |",
+    ...history.map((record) => {
+      const punchIn = formatAttendanceDateTime(record.punchInTime);
+      const punchOut = formatAttendanceDateTime(record.punchOutTime);
+      const hours = formatAttendanceHours(record.totalWorkingHours);
+      const status = record.status || "—";
+
+      return `| ${formatTableCell(punchIn)} | ${formatTableCell(punchOut)} | ${formatTableCell(hours)} | ${formatTableCell(status)} |`;
+    }),
+    "",
+    `**Total Records:** ${history.length}`,
+  );
+
+  return lines.join("\n");
+};
+
 export const chatWithAI = async (req, res) => {
   if (!process.env.GROQ_API_KEY) {
     return res.status(500).json({
@@ -127,7 +184,9 @@ export const chatWithAI = async (req, res) => {
                         Never claim an action succeeded unless the tool result confirms it.
                         Never invent attendance information.
 
-                        Keep answers short, clear, friendly, and professional. Avoid unnecessary repetition. For longer answers, use helpful headings; use bullet points for multiple items and tables for structured comparisons or records. Use bold emphasis for important terms. Format responses directly with Markdown, but do not explain Markdown or show raw Markdown source unless asked.`,
+                        Keep answers short, clear, friendly, and professional. Avoid unnecessary repetition. For longer answers, use helpful headings; use bullet points for multiple items and tables for structured comparisons or records. Use bold emphasis for important terms.
+
+                        When explaining tool results, use a heading and concise bullet points with a colon and space between each label and value. Preserve dates and values exactly as returned by the tool, and do not concatenate labels, values, or dates. Format with actual Markdown characters and normal spaces; do not escape Markdown characters or encode Markdown syntax or spaces as HTML entities. Do not output raw HTML or explain Markdown unless asked.`,
         },
         {
           role: "user",
@@ -251,6 +310,15 @@ export const chatWithAI = async (req, res) => {
       };
     }
 
+    if (functionName === "get_attendance_history" && toolResult.success !== false) {
+      return res.status(200).json({
+        success: true,
+        action: functionName,
+        toolResult,
+        message: formatAttendanceHistoryMessage(toolResult.history),
+      });
+    }
+
     // 5. Send tool result back to Groq
     const finalResponse = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
@@ -261,7 +329,9 @@ export const chatWithAI = async (req, res) => {
           content:
             `You are an Employee Punch System assistant. Explain the tool result clearly. If success is false, tell the employee the operation failed. Never claim an unsuccessful operation succeeded.
 
-            Keep answers short, clear, friendly, and professional. Avoid unnecessary repetition. For longer answers, use helpful headings; use bullet points for multiple items and tables for structured comparisons or records. Use bold emphasis for important terms. Format responses directly with Markdown, but do not explain Markdown or show raw Markdown source unless asked.`,
+            Keep answers short, clear, friendly, and professional. Avoid unnecessary repetition. For longer answers, use helpful headings; use bullet points for multiple items and tables for structured comparisons or records. Use bold emphasis for important terms.
+
+            When explaining tool results, use a heading and concise bullet points with a colon and space between each label and value. Preserve dates and values exactly as returned by the tool, and do not concatenate labels, values, or dates. Format with actual Markdown characters and normal spaces; do not escape Markdown characters or encode Markdown syntax or spaces as HTML entities. Do not output raw HTML or explain Markdown unless asked.`,
         },
         {
           role: "user",

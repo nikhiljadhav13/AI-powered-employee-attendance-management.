@@ -41,17 +41,31 @@ export const createPunchIn = async (employeeId, location) => {
         throw error;
     }
 
-    const attendance = await Attendance.create({
-        employee: employeeId,
-        punchIn: {
-            time: new Date(),
-            location: {
-                latitude: location.latitude,
-                longitude: location.longitude,
-                accuracy: location.accuracy
+    let attendance;
+    try {
+        attendance = await Attendance.create({
+            employee: employeeId,
+            activeSession: true,
+            punchIn: {
+                time: new Date(),
+                location: {
+                    latitude: location.latitude,
+                    longitude: location.longitude,
+                    accuracy: location.accuracy
+                }
             }
+        });
+    } catch (error) {
+        if (error.code === 11000 && error.keyPattern?.employee) {
+            const activeSessionError = new Error(
+                "You have already punched in. Please punch out first."
+            );
+            activeSessionError.statusCode = 409;
+            throw activeSessionError;
         }
-    });
+
+        throw error;
+    }
 
     return attendance;
 };
@@ -60,19 +74,37 @@ export const createPunchIn = async (employeeId, location) => {
 export const createPunchOut = async (employeeId, location) => {
     validateLocation(location);
 
-    const attendance = await Attendance.findOne({
+    const activeAttendanceRecords = await Attendance.find({
         employee: employeeId,
         "punchOut.time": null
-    });
+    }).limit(2);
 
-    if (!attendance) {
+    if (activeAttendanceRecords.length === 0) {
         const error = new Error("You have not punched in yet");
         error.statusCode = 400;
         throw error;
     }
 
+    if (activeAttendanceRecords.length > 1) {
+        const error = new Error(
+            "Multiple active attendance sessions were found. Please contact an administrator."
+        );
+        error.statusCode = 409;
+        throw error;
+    }
+
+    const [attendance] = activeAttendanceRecords;
     const punchOutTime = new Date();
     const punchInTime = new Date(attendance.punchIn.time);
+
+    if (
+        Number.isNaN(punchInTime.getTime()) ||
+        Number.isNaN(punchOutTime.getTime())
+    ) {
+        const error = new Error("Invalid attendance time");
+        error.statusCode = 400;
+        throw error;
+    }
 
     const difference =
         punchOutTime.getTime() - punchInTime.getTime();
@@ -96,6 +128,7 @@ export const createPunchOut = async (employeeId, location) => {
         }
     };
 
+    attendance.activeSession = false;
     attendance.totalWorkingHours = totalWorkingHours;
     attendance.status = "Completed";
 

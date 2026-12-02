@@ -91,7 +91,7 @@ function ResultTable({ columns, rows, rowKey }) {
 function MetricCard({ label, value, detail }) {
     return (
         <div className="ai-result-metric">
-            <span>{label}</span>
+            <span>{label}:</span>
             <strong>{value}</strong>
             {detail && <small>{detail}</small>}
         </div>
@@ -395,7 +395,11 @@ function AIAssistant({ role, employeeName }) {
                                 {item.role === 'assistant' && <AssistantIcon small />}
                                 <div className={`ai-message-content ${item.failed ? 'ai-message-content-error' : ''}`}>
                                     <div className="ai-message-bubble">
-                                        {item.toolResult && (
+                                        {item.toolResult && !(
+                                            role === 'employee' &&
+                                            item.action === 'get_attendance_history' &&
+                                            item.toolResult.success !== false
+                                        ) && (
                                             <StructuredResult role={role} action={item.action} result={item.toolResult} />
                                         )}
                                         {item.role === 'assistant' ? (
