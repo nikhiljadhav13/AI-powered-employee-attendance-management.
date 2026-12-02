@@ -16,6 +16,8 @@ import attendanceRoutes from "./routes/attendanceRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
+import adminAiRoutes from "./routes/adminAiRoutes.js";
 
 dotenv.config();
 
@@ -34,6 +36,9 @@ app.use("/api/attendance", attendanceRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/uploads", uploadRoutes);
+app.use("/api/ai", aiRoutes);
+app.use("/api/admin-ai", adminAiRoutes);
+
 
 // Connect Database
 connectDB();
