@@ -43,6 +43,14 @@ function App() {
                             }
                         />
                         <Route
+                            path="/ai-assistant"
+                            element={
+                                <ProtectedRoute>
+                                    <Dashboard />
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
                             path="/admin/*"
                             element={
                                 <AdminRoute>

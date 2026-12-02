@@ -6,6 +6,7 @@ import API from '../services/api';
 import { AuthContext } from '../context/AuthContext';
 import CompanyChat from '../components/CompanyChat';
 import PrivateChat from '../components/PrivateChat';
+import AIAssistant from '../components/AIAssistant';
 import { ChatNotificationsContext } from '../context/ChatNotificationsContext';
 
 const getCurrentMonth = () => {
@@ -357,6 +358,8 @@ function AdminDashboard() {
         ? 'employees'
         : location.pathname.endsWith('/attendance')
             ? 'attendance'
+            : location.pathname.endsWith('/ai-assistant')
+                ? 'ai-assistant'
             : location.pathname.endsWith('/private-messages')
                 ? 'private-messages'
             : location.pathname.endsWith('/chat')
@@ -367,7 +370,7 @@ function AdminDashboard() {
         const controller = new AbortController();
 
         const loadAttendance = async () => {
-            if (activeSection === 'chat' || activeSection === 'private-messages') return;
+            if (activeSection === 'chat' || activeSection === 'private-messages' || activeSection === 'ai-assistant') return;
 
             setAttendanceLoading(true);
             setAttendanceError('');
@@ -403,7 +406,7 @@ function AdminDashboard() {
         const controller = new AbortController();
 
         const loadEmployees = async () => {
-            if (activeSection === 'chat') return;
+            if (activeSection === 'chat' || activeSection === 'ai-assistant') return;
 
             setEmployeeListLoading(true);
             setEmployeeListError('');
@@ -586,6 +589,13 @@ function AdminDashboard() {
                     <Link className={activeSection === 'attendance' ? 'active' : ''} to="/admin/attendance">
                         <span aria-hidden="true">◷</span> Attendance
                     </Link>
+                    <Link className={activeSection === 'ai-assistant' ? 'active' : ''} to="/admin/ai-assistant">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 3.5v3m0 11v3M3.5 12h3m11 0h3M5.99 5.99l2.12 2.12m7.78 7.78 2.12 2.12m0-12.02-2.12 2.12m-7.78 7.78-2.12 2.12" />
+                            <circle cx="12" cy="12" r="4.25" />
+                        </svg>
+                        AI Assistant
+                    </Link>
                     <Link className={activeSection === 'chat' ? 'active' : ''} to="/admin/chat">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.1A7.5 7.5 0 1 1 20 11.5Z" />
@@ -622,7 +632,7 @@ function AdminDashboard() {
                 <header className="admin-topbar">
                     <div>
                         <span className="admin-eyebrow">EMPLOYEE PUNCH SYSTEM</span>
-                        <h1>{activeSection === 'employees' ? 'Employee management' : activeSection === 'attendance' ? 'Monthly attendance' : activeSection === 'chat' ? 'Company Group' : activeSection === 'private-messages' ? 'Personal Messages' : 'Admin overview'}</h1>
+                        <h1>{activeSection === 'employees' ? 'Employee management' : activeSection === 'attendance' ? 'Monthly attendance' : activeSection === 'ai-assistant' ? 'AI Assistant' : activeSection === 'chat' ? 'Company Group' : activeSection === 'private-messages' ? 'Personal Messages' : 'Admin overview'}</h1>
                     </div>
                     <div className="admin-topbar-user">
                         <span className="admin-avatar">{initials}</span>
@@ -631,9 +641,11 @@ function AdminDashboard() {
                     </div>
                 </header>
 
-                <div className={`admin-content ${activeSection === 'chat' || activeSection === 'private-messages' ? 'admin-content-chat' : ''}`}>
+                <div className={`admin-content ${activeSection === 'chat' || activeSection === 'private-messages' || activeSection === 'ai-assistant' ? 'admin-content-chat' : ''}`}>
                     {activeSection === 'chat' ? (
                         <CompanyChat />
+                    ) : activeSection === 'ai-assistant' ? (
+                        <AIAssistant role="admin" employeeName={employee?.name} />
                     ) : activeSection === 'private-messages' ? (
                         <PrivateChat
                             mode="admin"
@@ -747,7 +759,7 @@ function AdminDashboard() {
                         </section>
                     )}
 
-                    {activeSection !== 'employees' && activeSection !== 'chat' && activeSection !== 'private-messages' && (
+                    {activeSection !== 'employees' && activeSection !== 'chat' && activeSection !== 'private-messages' && activeSection !== 'ai-assistant' && (
                         <>
                             <section className="admin-welcome">
                                 <div>

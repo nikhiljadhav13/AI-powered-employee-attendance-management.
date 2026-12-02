@@ -7,6 +7,7 @@ import getLocation from '../utils/getLocation';
 import Navbar from '../components/Navbar';
 import CompanyChat from '../components/CompanyChat';
 import PrivateChat from '../components/PrivateChat';
+import AIAssistant from '../components/AIAssistant';
 import { ChatNotificationsContext } from '../context/ChatNotificationsContext';
 
 function LocationDetails({ location }) {
@@ -46,8 +47,9 @@ function Dashboard() {
     const navigate = useNavigate();
     const isChatPage = location.pathname === '/chat';
     const isPersonalChatPage = location.pathname === '/personal-chat';
+    const isAIAssistantPage = location.pathname === '/ai-assistant';
     const isOverviewPage = location.pathname === '/dashboard';
-    const isMessagingPage = isChatPage || isPersonalChatPage;
+    const isMessagingPage = isChatPage || isPersonalChatPage || isAIAssistantPage;
     const [employee, setEmployee] = useState(null);
     const [isPunchedIn, setIsPunchedIn] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -185,6 +187,17 @@ function Dashboard() {
                         </svg>
                         Personal Chat
                     </Link>
+                    <Link
+                        className={`side-nav-link ${isAIAssistantPage ? 'active' : ''}`}
+                        to="/ai-assistant"
+                        aria-current={isAIAssistantPage ? 'page' : undefined}
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 3.5v3m0 11v3M3.5 12h3m11 0h3M5.99 5.99l2.12 2.12m7.78 7.78 2.12 2.12m0-12.02-2.12 2.12m-7.78 7.78-2.12 2.12" />
+                            <circle cx="12" cy="12" r="4.25" />
+                        </svg>
+                        AI Assistant
+                    </Link>
                 </nav>
 
                 <div className="sidebar-bottom">
@@ -200,11 +213,17 @@ function Dashboard() {
                 <Navbar
                     employee={employee || authenticatedEmployee}
                     onLogout={handleLogout}
-                    title={isPersonalChatPage ? 'Personal Chat' : isChatPage ? 'Company Group' : 'My dashboard'}
+                    title={isAIAssistantPage ? 'AI Assistant' : isPersonalChatPage ? 'Personal Chat' : isChatPage ? 'Company Group' : 'My dashboard'}
                 />
 
                 <div className={`dashboard-content ${isMessagingPage ? 'dashboard-content-chat' : ''}`}>
-                    {isChatPage ? <CompanyChat /> : isPersonalChatPage ? <PrivateChat mode="employee" /> : <>
+                    {isAIAssistantPage
+                        ? <AIAssistant role="employee" employeeName={employee?.name || authenticatedEmployee?.name} />
+                        : isChatPage
+                            ? <CompanyChat />
+                            : isPersonalChatPage
+                                ? <PrivateChat mode="employee" />
+                                : <>
                     <section className="welcome-row">
                         <div>
                             <span className="eyebrow">{today.toUpperCase()}</span>
